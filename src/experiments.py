@@ -1,11 +1,4 @@
-"""
-Scenario runner for the AI-platform SimPy simulation.
 
-Outputs:
-  results/summary.csv
-  results/requests_<scenario>.csv (optional)
-  results/plots/*.png
-"""
 
 from __future__ import annotations
 
@@ -30,23 +23,23 @@ def percentile(values: np.ndarray, q: float) -> float:
 def summarize_replications(results: List[Dict[str, Any]], cfg: SimConfig, scenario_name: str):
     df_all = pd.concat([pd.DataFrame(r["records"]) for r in results], ignore_index=True)
 
-    # Measurement window filter: count only requests that finish after warmup
+    
     df_meas = df_all[df_all["t_end_s"].fillna(0) >= cfg.warmup_s].copy()
 
-    # TTFT only for completed requests
+   
     ttft = df_meas.loc[df_meas["status"] == "Completed", "ttft_s"].dropna().to_numpy(dtype=float)
 
     sla_share = float(np.mean(ttft <= cfg.ttft_sla_s)) if ttft.size else float("nan")
 
-    # Stage waiting times (Completed)
+    
     stage_cols = ["stage_wait_parser_s", "stage_wait_dlp_s", "stage_wait_moderation_s", "stage_wait_llm_s"]
     stage_means = {f"avg_{c}": float(df_meas.loc[df_meas["status"] == "Completed", c].mean()) for c in stage_cols}
 
-    # Verdict shares (initial & final)
+    
     v_init = df_meas["verdict_initial"].value_counts(normalize=True).to_dict()
     v_final = df_meas["verdict_final"].value_counts(normalize=True).to_dict()
 
-    # Throughput (per replication averaged)
+    
     meas_time = max(cfg.sim_time_s - cfg.warmup_s, 1e-9)
     completed_total = sum(r["completed_total"] for r in results)
     completed_success = sum(r["completed_success"] for r in results)
@@ -59,7 +52,7 @@ def summarize_replications(results: List[Dict[str, Any]], cfg: SimConfig, scenar
     thr_total_rph = thr_total_rps * 3600.0
     thr_success_rph = thr_success_rps * 3600.0
 
-    # Resource utilization + mean queue length
+   
     util: Dict[str, float] = {}
     qlen: Dict[str, float] = {}
     for name in results[0]["monitors"].keys():
@@ -70,13 +63,13 @@ def summarize_replications(results: List[Dict[str, Any]], cfg: SimConfig, scenar
         "scenario": scenario_name,
         "replications": len(results),
 
-        # Key SLA/TTFT
+        
         "ttft_avg_s": float(np.mean(ttft)) if ttft.size else float("nan"),
         "ttft_p95_s": percentile(ttft, 95),
         "ttft_p99_s": percentile(ttft, 99),
         "sla_share_ttft_le_60s": sla_share,
 
-        # Throughput
+       
         "throughput_total_rps": thr_total_rps,
         "throughput_success_rps": thr_success_rps,
         "throughput_total_rpm": thr_total_rpm,
@@ -87,19 +80,19 @@ def summarize_replications(results: List[Dict[str, Any]], cfg: SimConfig, scenar
         "completed_success": completed_success,
         "completed_forbidden": completed_forbidden,
 
-        # Utilization
+        
         "util_parser": util["parser"],
         "util_dlp": util["dlp"],
         "util_moderation": util["moderation"],
         "util_llm": util["llm"],
 
-        # Mean queue length
+        
         "q_parser": qlen["parser"],
         "q_dlp": qlen["dlp"],
         "q_moderation": qlen["moderation"],
         "q_llm": qlen["llm"],
 
-        # Verdicts (initial and final)
+      
         "p_init_allowed": v_init.get("Allowed", 0.0),
         "p_init_quarantined": v_init.get("Quarantined", 0.0),
         "p_init_forbidden": v_init.get("Forbidden", 0.0),
@@ -107,7 +100,7 @@ def summarize_replications(results: List[Dict[str, Any]], cfg: SimConfig, scenar
         "p_final_allowed": v_final.get("Allowed", 0.0),
         "p_final_forbidden": v_final.get("Forbidden", 0.0),
 
-        # Stage waiting (means)
+        
         **stage_means,
 
         # Config subset
@@ -140,7 +133,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
 
     scenarios = df_summary["scenario"].tolist()
 
-    # 1) TTFT boxplot by scenario
+    
     plt.figure()
     data = []
     for sc in scenarios:
@@ -154,7 +147,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
     plt.savefig(os.path.join(plot_dir, "ttft_boxplot.png"), dpi=160)
     plt.close()
 
-    # 2) SLA share bar
+    
     plt.figure()
     plt.bar(df_summary["scenario"], df_summary["sla_share_ttft_le_60s"])
     plt.ylim(0, 1.0)
@@ -165,7 +158,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
     plt.savefig(os.path.join(plot_dir, "sla_share.png"), dpi=160)
     plt.close()
 
-    # 3) Utilization (grouped bars)
+    
     plt.figure()
     x = np.arange(len(df_summary))
     width = 0.2
@@ -182,7 +175,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
     plt.savefig(os.path.join(plot_dir, "utilization.png"), dpi=160)
     plt.close()
 
-    # 4) Average waiting time by stage (lines)
+    
     plt.figure()
     cols = ["avg_stage_wait_parser_s", "avg_stage_wait_dlp_s", "avg_stage_wait_moderation_s", "avg_stage_wait_llm_s"]
     labels = ["Parser wait", "DLP wait", "Moderation wait", "LLM wait"]
@@ -196,11 +189,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
     plt.savefig(os.path.join(plot_dir, "avg_waits.png"), dpi=160)
     plt.close()
 
-    # -----------------------------
-    # NEW PLOTS (for ≥7 figures)
-    # -----------------------------
-
-    # 5) DLP verdict shares (stacked bar) - initial verdict
+    
     plt.figure()
     allowed = df_summary["p_init_allowed"].to_numpy()
     quar = df_summary["p_init_quarantined"].to_numpy()
@@ -217,7 +206,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
     plt.savefig(os.path.join(plot_dir, "verdict_shares.png"), dpi=160)
     plt.close()
 
-    # 6) TTFT ECDF/CDF by scenario
+    
     plt.figure()
     for sc in scenarios:
         vals = df_requests[(df_requests["scenario"] == sc) & (df_requests["status"] == "Completed")]["ttft_s"].dropna().to_numpy()
@@ -232,7 +221,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
     plt.savefig(os.path.join(plot_dir, "ttft_ecdf.png"), dpi=160)
     plt.close()
 
-    # 7) p95 and p99 TTFT by scenario
+    
     plt.figure()
     plt.plot(df_summary["scenario"], df_summary["ttft_p95_s"], marker="o", label="p95")
     plt.plot(df_summary["scenario"], df_summary["ttft_p99_s"], marker="o", label="p99")
@@ -244,7 +233,7 @@ def make_plots(plot_dir: str, df_requests: pd.DataFrame, df_summary: pd.DataFram
     plt.savefig(os.path.join(plot_dir, "ttft_p95_p99.png"), dpi=160)
     plt.close()
 
-    # Bonus: throughput (completed / minute)
+    
     plt.figure()
     x = np.arange(len(df_summary))
     width = 0.35
